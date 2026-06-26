@@ -1,0 +1,1681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shrinking Giants — A Guide to AI Model Compression</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+
+  :root {
+    --bg: #0d0f14;
+    --surface: #13161e;
+    --card: #191d27;
+    --border: #252a38;
+    --accent1: #5b8af7;   /* electric blue */
+    --accent2: #a78bfa;   /* violet */
+    --accent3: #34d399;   /* mint green */
+    --accent4: #fb923c;   /* amber */
+    --accent5: #f472b6;   /* pink */
+    --text-primary: #eef0f7;
+    --text-secondary: #8892a4;
+    --text-muted: #525d72;
+    --gradient-main: linear-gradient(135deg, #5b8af7 0%, #a78bfa 100%);
+    --gradient-mint: linear-gradient(135deg, #34d399 0%, #5b8af7 100%);
+    --gradient-warm: linear-gradient(135deg, #fb923c 0%, #f472b6 100%);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text-primary);
+    font-family: 'Inter', sans-serif;
+    font-size: 17px;
+    line-height: 1.75;
+    font-weight: 400;
+  }
+
+  /* ── HERO ── */
+  .hero {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 60px 24px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .hero::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 80% 60% at 50% 0%, rgba(91,138,247,0.18) 0%, transparent 70%),
+      radial-gradient(ellipse 50% 50% at 80% 80%, rgba(167,139,250,0.12) 0%, transparent 60%),
+      radial-gradient(ellipse 40% 40% at 20% 70%, rgba(52,211,153,0.08) 0%, transparent 60%);
+    pointer-events: none;
+  }
+
+  .hero-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--accent3);
+    border: 1px solid rgba(52,211,153,0.3);
+    padding: 6px 16px;
+    border-radius: 100px;
+    margin-bottom: 32px;
+    position: relative;
+    z-index: 1;
+  }
+
+  .hero h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: clamp(48px, 8vw, 96px);
+    font-weight: 800;
+    line-height: 1.0;
+    letter-spacing: -0.02em;
+    position: relative;
+    z-index: 1;
+    max-width: 900px;
+  }
+
+  .hero h1 .line1 { color: var(--text-primary); }
+  .hero h1 .line2 {
+    background: var(--gradient-main);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .hero-subtitle {
+    margin-top: 24px;
+    font-size: 20px;
+    font-weight: 300;
+    color: var(--text-secondary);
+    max-width: 600px;
+    position: relative;
+    z-index: 1;
+  }
+
+  .hero-stats {
+    display: flex;
+    gap: 40px;
+    margin-top: 56px;
+    flex-wrap: wrap;
+    justify-content: center;
+    position: relative;
+    z-index: 1;
+  }
+
+  .stat-pill {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px 28px;
+    text-align: center;
+    min-width: 140px;
+  }
+
+  .stat-number {
+    font-family: 'Syne', sans-serif;
+    font-size: 32px;
+    font-weight: 800;
+    background: var(--gradient-main);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .stat-label {
+    font-size: 12px;
+    color: var(--text-secondary);
+    letter-spacing: 0.05em;
+    margin-top: 4px;
+    text-transform: uppercase;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .scroll-cue {
+    position: relative;
+    z-index: 1;
+    margin-top: 64px;
+    color: var(--text-muted);
+    font-size: 13px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    font-family: 'JetBrains Mono', monospace;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .scroll-line {
+    width: 1px;
+    height: 40px;
+    background: linear-gradient(to bottom, var(--accent1), transparent);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse { 0%,100% { opacity: 0.3; } 50% { opacity: 1; } }
+
+  /* ── TOC ── */
+  .toc-section {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 80px 24px;
+  }
+
+  .section-eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--accent1);
+    margin-bottom: 16px;
+  }
+
+  .section-title {
+    font-family: 'Syne', sans-serif;
+    font-size: clamp(28px, 4vw, 42px);
+    font-weight: 700;
+    line-height: 1.1;
+    margin-bottom: 48px;
+  }
+
+  .toc-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+  }
+
+  .toc-item {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 20px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    text-decoration: none;
+    color: var(--text-primary);
+    transition: border-color 0.2s, background 0.2s;
+    cursor: pointer;
+  }
+
+  .toc-item:hover {
+    border-color: var(--accent1);
+    background: rgba(91,138,247,0.06);
+  }
+
+  .toc-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    min-width: 24px;
+  }
+
+  .toc-text { font-size: 15px; font-weight: 500; }
+
+  /* ── MAIN CONTENT ── */
+  .book-content {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 0 24px 120px;
+  }
+
+  /* ── CHAPTER ── */
+  .chapter {
+    margin-top: 100px;
+    scroll-margin-top: 32px;
+  }
+
+  .chapter-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 24px;
+    margin-bottom: 40px;
+    padding-bottom: 32px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .chapter-num-badge {
+    flex-shrink: 0;
+    width: 56px;
+    height: 56px;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 20px;
+  }
+
+  .badge-blue   { background: rgba(91,138,247,0.15); color: var(--accent1); border: 1px solid rgba(91,138,247,0.3); }
+  .badge-purple { background: rgba(167,139,250,0.15); color: var(--accent2); border: 1px solid rgba(167,139,250,0.3); }
+  .badge-green  { background: rgba(52,211,153,0.15); color: var(--accent3); border: 1px solid rgba(52,211,153,0.3); }
+  .badge-orange { background: rgba(251,146,60,0.15); color: var(--accent4); border: 1px solid rgba(251,146,60,0.3); }
+  .badge-pink   { background: rgba(244,114,182,0.15); color: var(--accent5); border: 1px solid rgba(244,114,182,0.3); }
+
+  .chapter-title-block { flex: 1; }
+
+  .chapter-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .chapter-title {
+    font-family: 'Syne', sans-serif;
+    font-size: clamp(24px, 3.5vw, 36px);
+    font-weight: 700;
+    line-height: 1.15;
+  }
+
+  .chapter-intro {
+    font-size: 18px;
+    color: var(--text-secondary);
+    font-weight: 300;
+    margin-bottom: 40px;
+    padding: 24px;
+    background: var(--card);
+    border-radius: 12px;
+    border-left: 3px solid var(--accent1);
+  }
+
+  /* ── PROSE ── */
+  h2 {
+    font-family: 'Syne', sans-serif;
+    font-size: 22px;
+    font-weight: 700;
+    margin: 48px 0 16px;
+    color: var(--text-primary);
+  }
+
+  h3 {
+    font-family: 'Syne', sans-serif;
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--accent1);
+    margin: 32px 0 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-size: 13px;
+  }
+
+  p { margin-bottom: 20px; color: #ccd2e0; }
+
+  strong { color: var(--text-primary); font-weight: 600; }
+
+  /* ── CALLOUT BOXES ── */
+  .callout {
+    border-radius: 12px;
+    padding: 20px 24px;
+    margin: 32px 0;
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+  }
+
+  .callout-icon { font-size: 20px; flex-shrink: 0; margin-top: 2px; }
+
+  .callout-body { flex: 1; }
+
+  .callout-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  .callout p { margin: 0; font-size: 15px; }
+
+  .callout-key    { background: rgba(91,138,247,0.1); border: 1px solid rgba(91,138,247,0.25); }
+  .callout-key .callout-title { color: var(--accent1); }
+
+  .callout-warn   { background: rgba(251,146,60,0.1); border: 1px solid rgba(251,146,60,0.25); }
+  .callout-warn .callout-title { color: var(--accent4); }
+
+  .callout-tip    { background: rgba(52,211,153,0.1); border: 1px solid rgba(52,211,153,0.25); }
+  .callout-tip .callout-title { color: var(--accent3); }
+
+  /* ── TABLES ── */
+  .table-wrap { overflow-x: auto; margin: 32px 0; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+
+  th {
+    background: var(--card);
+    color: var(--text-secondary);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 12px 16px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+
+  td {
+    padding: 12px 16px;
+    border-bottom: 1px solid rgba(37,42,56,0.8);
+    color: #c0c9d9;
+    vertical-align: top;
+  }
+
+  tr:last-child td { border-bottom: none; }
+
+  tr:hover td { background: rgba(91,138,247,0.03); }
+
+  /* ── CODE ── */
+  .code-block {
+    background: #0a0c10;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    margin: 24px 0;
+    overflow-x: auto;
+    position: relative;
+  }
+
+  .code-block::before {
+    content: attr(data-lang);
+    position: absolute;
+    top: 10px;
+    right: 14px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--text-muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  pre, code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13.5px;
+    line-height: 1.7;
+    color: #a8b8d4;
+  }
+
+  .kw  { color: #a78bfa; }
+  .fn  { color: #5b8af7; }
+  .str { color: #34d399; }
+  .num { color: #fb923c; }
+  .cm  { color: #4a5568; font-style: italic; }
+
+  /* ── DIAGRAMS ── */
+  .diagram-container {
+    margin: 40px 0;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px;
+  }
+
+  .diagram-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 24px;
+    text-align: center;
+  }
+
+  /* SVG Diagrams */
+  svg text { font-family: 'Inter', sans-serif; }
+
+  /* ── PIPELINE STEPS ── */
+  .pipeline {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin: 32px 0;
+  }
+
+  .pipeline-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 20px;
+    position: relative;
+  }
+
+  .pipeline-step:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: 19px;
+    top: 48px;
+    width: 2px;
+    height: 32px;
+    background: var(--border);
+  }
+
+  .pipeline-dot {
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    font-weight: 500;
+    z-index: 1;
+  }
+
+  .pipeline-body {
+    flex: 1;
+    padding: 10px 0 32px;
+  }
+
+  .pipeline-step-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+
+  .pipeline-step-desc {
+    font-size: 14px;
+    color: var(--text-secondary);
+  }
+
+  /* ── ANALOGY CARDS ── */
+  .analogy-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+    margin: 32px 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+  }
+
+  @media (max-width: 600px) { .analogy-card { grid-template-columns: 1fr; } }
+
+  .analogy-side { }
+
+  .analogy-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+  }
+
+  .analogy-icon { font-size: 36px; margin-bottom: 12px; }
+
+  .analogy-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 18px;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+
+  .analogy-text { font-size: 14px; color: var(--text-secondary); line-height: 1.6; }
+
+  /* ── LEVEL PILLS ── */
+  .level-section {
+    margin: 32px 0;
+  }
+
+  .level-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .level-tab {
+    padding: 6px 14px;
+    border-radius: 100px;
+    font-size: 12px;
+    font-family: 'JetBrains Mono', monospace;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .level-tab.active-beginner { background: rgba(52,211,153,0.15); border-color: rgba(52,211,153,0.4); color: var(--accent3); }
+  .level-tab.active-tech     { background: rgba(91,138,247,0.15); border-color: rgba(91,138,247,0.4); color: var(--accent1); }
+
+  .level-content {
+    padding: 20px 24px;
+    border-radius: 12px;
+    font-size: 15px;
+    line-height: 1.7;
+  }
+
+  .level-beginner { background: rgba(52,211,153,0.06); border: 1px solid rgba(52,211,153,0.2); }
+  .level-tech     { background: rgba(91,138,247,0.06); border: 1px solid rgba(91,138,247,0.2); }
+
+  /* ── RESULT BADGES ── */
+  .result-good { color: var(--accent3); }
+  .result-warn { color: var(--accent4); }
+  .result-bad  { color: #ef4444; }
+
+  /* ── COMPRESSION VIZ ── */
+  .compression-bar-wrap {
+    margin: 32px 0;
+  }
+
+  .bar-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    margin-bottom: 6px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .bar-track {
+    height: 28px;
+    background: var(--surface);
+    border-radius: 6px;
+    overflow: hidden;
+    margin-bottom: 12px;
+    position: relative;
+  }
+
+  .bar-fill {
+    height: 100%;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    padding-left: 10px;
+    font-size: 12px;
+    font-family: 'JetBrains Mono', monospace;
+    color: rgba(255,255,255,0.8);
+    font-weight: 500;
+  }
+
+  /* ── GLOSSARY ── */
+  .glossary-grid {
+    display: grid;
+    gap: 12px;
+  }
+
+  .gloss-item {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 20px;
+    display: grid;
+    grid-template-columns: 120px 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+
+  .gloss-term {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--accent2);
+  }
+
+  .gloss-def { font-size: 14px; color: var(--text-secondary); }
+
+  /* ── SECTION DIVIDER ── */
+  .chapter-divider {
+    border: none;
+    height: 1px;
+    background: linear-gradient(to right, transparent, var(--border), transparent);
+    margin: 80px 0;
+  }
+
+  /* ── NAV ── */
+  .sticky-nav {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    z-index: 100;
+    max-height: 80vh;
+    overflow-y: auto;
+    width: 180px;
+  }
+
+  .nav-chapter-link {
+    font-size: 11px;
+    color: var(--text-muted);
+    text-decoration: none;
+    padding: 4px 8px;
+    border-radius: 6px;
+    transition: all 0.15s;
+    font-family: 'Inter', sans-serif;
+    line-height: 1.3;
+  }
+
+  .nav-chapter-link:hover { background: var(--card); color: var(--text-secondary); }
+  .nav-chapter-link.active { background: rgba(91,138,247,0.15); color: var(--accent1); }
+
+  @media (max-width: 1140px) { .sticky-nav { display: none; } }
+
+  /* ── QUOTE ── */
+  .big-quote {
+    font-family: 'Syne', sans-serif;
+    font-size: clamp(20px, 3vw, 28px);
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--text-primary);
+    padding: 32px 0 32px 28px;
+    border-left: 4px solid var(--accent2);
+    margin: 48px 0;
+  }
+
+  /* ── STEP CARD ── */
+  .step-cards {
+    display: grid;
+    gap: 16px;
+    margin: 32px 0;
+  }
+
+  .step-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 24px;
+    display: flex;
+    gap: 20px;
+    align-items: flex-start;
+  }
+
+  .step-card-icon {
+    font-size: 28px;
+    flex-shrink: 0;
+  }
+
+  .step-card-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+
+  .step-card-desc {
+    font-size: 14px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+
+</style>
+</head>
+<body>
+
+<!-- STICKY NAV -->
+<nav class="sticky-nav" id="sticky-nav">
+  <div style="font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--text-muted);letter-spacing:0.15em;text-transform:uppercase;padding:4px 8px 8px;border-bottom:1px solid var(--border);margin-bottom:4px;">Chapters</div>
+  <a href="#ch1" class="nav-chapter-link">1 — The Problem</a>
+  <a href="#ch2" class="nav-chapter-link">2 — How AI Works</a>
+  <a href="#ch3" class="nav-chapter-link">3 — TinyLlama</a>
+  <a href="#ch4" class="nav-chapter-link">4 — Compression 101</a>
+  <a href="#ch5" class="nav-chapter-link">5 — The Plan</a>
+  <a href="#ch6" class="nav-chapter-link">6 — The Research Journey</a>
+  <a href="#ch7" class="nav-chapter-link">7 — The Smart Algorithm</a>
+  <a href="#ch8" class="nav-chapter-link">8 — Results</a>
+  <a href="#ch9" class="nav-chapter-link">9 — Deploy to Phone</a>
+  <a href="#glossary" class="nav-chapter-link">Glossary</a>
+</nav>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-tag">A Complete Visual Guide</div>
+  <h1>
+    <span class="line1">Shrinking</span><br>
+    <span class="line2">Giants</span>
+  </h1>
+  <p class="hero-subtitle">How we compressed a 2.2 GB AI brain down to 637 MB — and ran it on a budget smartphone</p>
+  <div class="hero-stats">
+    <div class="stat-pill">
+      <div class="stat-number">1.1B</div>
+      <div class="stat-label">Parameters</div>
+    </div>
+    <div class="stat-pill">
+      <div class="stat-number">3.4×</div>
+      <div class="stat-label">Compression</div>
+    </div>
+    <div class="stat-pill">
+      <div class="stat-number">12+</div>
+      <div class="stat-label">tok/s on phone</div>
+    </div>
+    <div class="stat-pill">
+      <div class="stat-number">637 MB</div>
+      <div class="stat-label">Final size</div>
+    </div>
+  </div>
+  <div class="scroll-cue">
+    <span>Read the book</span>
+    <div class="scroll-line"></div>
+  </div>
+</section>
+
+<!-- TABLE OF CONTENTS -->
+<section class="toc-section">
+  <div class="section-eyebrow">Contents</div>
+  <div class="section-title">What's inside</div>
+  <div class="toc-grid">
+    <a class="toc-item" href="#ch1"><span class="toc-num">01</span><span class="toc-text">Why This Matters</span></a>
+    <a class="toc-item" href="#ch2"><span class="toc-num">02</span><span class="toc-text">How AI Actually Works</span></a>
+    <a class="toc-item" href="#ch3"><span class="toc-num">03</span><span class="toc-text">Meet TinyLlama</span></a>
+    <a class="toc-item" href="#ch4"><span class="toc-num">04</span><span class="toc-text">Compression 101</span></a>
+    <a class="toc-item" href="#ch5"><span class="toc-num">05</span><span class="toc-text">The Two-Stage Plan</span></a>
+    <a class="toc-item" href="#ch6"><span class="toc-num">06</span><span class="toc-text">The Research Journey</span></a>
+    <a class="toc-item" href="#ch7"><span class="toc-num">07</span><span class="toc-text">The Smart Algorithm (AW-MPQ)</span></a>
+    <a class="toc-item" href="#ch8"><span class="toc-num">08</span><span class="toc-text">Results & Benchmarks</span></a>
+    <a class="toc-item" href="#ch9"><span class="toc-num">09</span><span class="toc-text">Deploy to Your Phone</span></a>
+    <a class="toc-item" href="#glossary"><span class="toc-num">—</span><span class="toc-text">Glossary</span></a>
+  </div>
+</section>
+
+<div class="book-content">
+
+<!-- ═══════════════════════════════════════════════════ CH 1 -->
+<article class="chapter" id="ch1">
+  <div class="chapter-header">
+    <div class="chapter-num-badge badge-blue">1</div>
+    <div class="chapter-title-block">
+      <div class="chapter-tag">Chapter One</div>
+      <h1 class="chapter-title">Why This Matters</h1>
+    </div>
+  </div>
+
+  <p class="chapter-intro">AI language models are breathtakingly powerful — but also enormously heavy. This chapter explains the size problem, and why solving it matters for every person on the planet.</p>
+
+  <h2>The Size Problem</h2>
+  <p>When you chat with an AI assistant, you're using a model that may contain <strong>hundreds of billions of tiny numbers</strong> called parameters. Even a "small" model like TinyLlama — the subject of this entire book — packs <strong>1,100,048,384 parameters</strong> (about 1.1 billion) and weighs over <strong>2.2 gigabytes</strong> in storage.</p>
+
+  <div class="analogy-card">
+    <div class="analogy-side">
+      <div class="analogy-label">Think of it like…</div>
+      <div class="analogy-icon">🏙️</div>
+      <div class="analogy-title">A sprawling city</div>
+      <div class="analogy-text">The original 2.2 GB model is like a full metropolis — millions of streets, buildings, and signals working together. Powerful, but impossible to fit in your pocket.</div>
+    </div>
+    <div class="analogy-side">
+      <div class="analogy-label">The goal is…</div>
+      <div class="analogy-icon">🗺️</div>
+      <div class="analogy-title">A perfect travel map</div>
+      <div class="analogy-text">The compressed 637 MB model keeps all the essential routes and landmarks — just the important parts, stripped of redundancy. It fits in your pocket and gets you everywhere you need to go.</div>
+    </div>
+  </div>
+
+  <h2>The Mission</h2>
+  <p>The goal of this project was precise:</p>
+
+  <div class="callout callout-key">
+    <div class="callout-icon">🎯</div>
+    <div class="callout-body">
+      <div class="callout-title">The Target</div>
+      <p>Make TinyLlama small enough and fast enough to run on a <strong>Vivo Y100A smartphone</strong> (Snapdragon 695, 8 GB RAM) using the PocketPal app — and do it without losing meaningful quality.</p>
+    </div>
+  </div>
+
+  <h2>Why a Phone Can't Just Load the Full Model</h2>
+  <p>A phone with 8 GB of total RAM (of which roughly 4 GB is free for apps) simply cannot hold a 2.2 GB model and still have room to think with it. Compression isn't optional here — it is a <strong>prerequisite for the whole thing to work at all</strong>.</p>
+
+  <div class="diagram-container">
+    <div class="diagram-title">Size & Speed: Before vs. After</div>
+    <div class="compression-bar-wrap">
+      <div class="bar-label"><span style="color:var(--text-secondary)">Original FP16</span><span style="color:var(--text-muted)">2.2 GB</span></div>
+      <div class="bar-track"><div class="bar-fill" style="width:100%;background:linear-gradient(90deg,#3b4671,#5b8af7)">2.2 GB — barely fits in phone RAM</div></div>
+      <div class="bar-label"><span style="color:var(--text-secondary)">Standard Q4_K_M (baseline)</span><span style="color:var(--text-muted)">667 MB</span></div>
+      <div class="bar-track"><div class="bar-fill" style="width:30%;background:linear-gradient(90deg,#3b5e71,#34d399)">667 MB</div></div>
+      <div class="bar-label"><span style="color:var(--text-secondary)">This project's AW-MPQ method</span><span style="color:var(--accent3)">637 MB ✦ faster</span></div>
+      <div class="bar-track"><div class="bar-fill" style="width:29%;background:linear-gradient(90deg,#34d399,#a78bfa)">637 MB</div></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Version</th><th>Size</th><th>RAM Used</th><th>Speed on Snapdragon 695</th></tr></thead>
+        <tbody>
+          <tr><td>Full FP16 (original)</td><td>2.2 GB</td><td>~3.0 GB</td><td class="result-bad">~2.5 tok/s</td></tr>
+          <tr><td>Standard Q4_K_M</td><td>667 MB</td><td>~1.0 GB</td><td class="result-warn">9.78 tok/s</td></tr>
+          <tr><td><strong>This project (AW-MPQ)</strong></td><td><strong>637 MB</strong></td><td><strong>~750 MB</strong></td><td class="result-good"><strong>~12.1 tok/s</strong></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</article>
+
+<hr class="chapter-divider">
+
+<!-- ═══════════════════════════════════════════════════ CH 2 -->
+<article class="chapter" id="ch2">
+  <div class="chapter-header">
+    <div class="chapter-num-badge badge-purple">2</div>
+    <div class="chapter-title-block">
+      <div class="chapter-tag">Chapter Two</div>
+      <h1 class="chapter-title">How AI Actually Works</h1>
+    </div>
+  </div>
+
+  <p class="chapter-intro">Before we can compress an AI model, we need to understand what it is. This chapter explains the key ideas — at whatever level you're comfortable with.</p>
+
+  <h2>What Is a Neural Network?</h2>
+
+  <div class="level-section">
+    <div class="level-content level-beginner">
+      <strong style="color:var(--accent3)">🌱 Simply put:</strong> A neural network is a program that learns patterns from enormous amounts of data. It adjusts millions of internal numbers (called "weights") until its guesses become accurate. The weights are the model's "memory" of everything it has learned.
+    </div>
+  </div>
+  <div style="height:12px"></div>
+  <div class="level-section">
+    <div class="level-content level-tech">
+      <strong style="color:var(--accent1)">⚙️ Technically:</strong> Each layer multiplies an input vector by a weight matrix, adds a bias, and applies a non-linear function. The result feeds into the next layer. Training adjusts the weights via gradient descent to minimize a loss function.
+    </div>
+  </div>
+
+  <h2>What Is a Transformer?</h2>
+  <p>TinyLlama is a <strong>Transformer</strong> — the architecture behind nearly all modern AI language models. Here's the key idea:</p>
+
+  <div class="analogy-card">
+    <div class="analogy-side">
+      <div class="analogy-icon">👁️</div>
+      <div class="analogy-title">Attention</div>
+      <div class="analogy-text">When processing each word, a Transformer "looks" at all other words to decide which ones are relevant. When reading "The cat sat on the mat," it connects "sat" back to "cat."</div>
+    </div>
+    <div class="analogy-side">
+      <div class="analogy-icon">🧠</div>
+      <div class="analogy-title">Feed-Forward (MLP)</div>
+      <div class="analogy-text">After the attention step, each position passes through a "thinking" layer that applies learned transformations — like recalling facts from its training.</div>
+    </div>
+  </div>
+
+  <h2>Memory: Why Precision Costs Space</h2>
+  <p>Every parameter is stored as a number. The more <em>decimal places</em> you store, the more memory it uses. This is the entire basis of compression:</p>
+
+  <div class="diagram-container">
+    <div class="diagram-title">Precision vs. Memory</div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Format</th><th>Bits per number</th><th>Values possible</th><th>Memory for 1.1B params</th></tr></thead>
+        <tbody>
+          <tr><td>FP32 (full precision)</td><td>32</td><td>4 billion</td><td>4.1 GB</td></tr>
+          <tr><td>BF16 / FP16</td><td>16</td><td>65,536</td><td>2.05 GB</td></tr>
+          <tr><td>INT8</td><td>8</td><td>256</td><td>1.03 GB</td></tr>
+          <tr><td style="color:var(--accent4)">INT4</td><td>4</td><td>16</td><td>0.51 GB</td></tr>
+          <tr><td style="color:var(--accent5)">INT3</td><td>3</td><td>8</td><td>0.39 GB</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="font-size:14px;color:var(--text-muted);margin-top:8px">The project moves from BF16 down to INT3/INT4 without destroying the model's ability to generate coherent text.</p>
+  </div>
+
+  <h2>What Are Activations?</h2>
+  <div class="level-section">
+    <div class="level-content level-beginner">
+      <strong style="color:var(--accent3)">🌱 Simply put:</strong> When you feed words into the model, each layer produces intermediate results. Those results are called <strong>activations</strong> — they are the electrical signals flowing through the network. Some signals are strong (large numbers), some are weak (small numbers). This distinction is everything for smart compression.
+    </div>
+  </div>
+
+  <div class="callout callout-key">
+    <div class="callout-icon">💡</div>
+    <div class="callout-body">
+      <div class="callout-title">The Core Insight of This Project</div>
+      <p>Weights don't tell you how important they are. <strong>Activations do.</strong> A weight connected to a channel that consistently produces large activations matters far more than one connected to a sleepy, low-activation channel. This is the idea behind "Activation-Aware" quantization.</p>
+    </div>
+  </div>
+</article>
+
+<hr class="chapter-divider">
+
+<!-- ═══════════════════════════════════════════════════ CH 3 -->
+<article class="chapter" id="ch3">
+  <div class="chapter-header">
+    <div class="chapter-num-badge badge-green">3</div>
+    <div class="chapter-title-block">
+      <div class="chapter-tag">Chapter Three</div>
+      <h1 class="chapter-title">Meet TinyLlama</h1>
+    </div>
+  </div>
+
+  <p class="chapter-intro">TinyLlama-1.1B is the subject of this compression project. Despite its "tiny" name, it's a real, capable AI with over a billion internal parts. Here's how it's built.</p>
+
+  <h2>Architecture at a Glance</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Property</th><th>Value</th><th>What It Means</th></tr></thead>
+      <tbody>
+        <tr><td>Total Parameters</td><td><strong>1,100,048,384</strong></td><td>1.1 billion "memory slots"</td></tr>
+        <tr><td>Hidden Size</td><td>2048</td><td>Vectors have 2048 dimensions</td></tr>
+        <tr><td>Transformer Blocks</td><td>22</td><td>22 stacked reasoning layers</td></tr>
+        <tr><td>Attention Heads</td><td>32 query / 4 KV</td><td>32 ways to "look," sharing 4 memory banks</td></tr>
+        <tr><td>Vocabulary Size</td><td>32,000</td><td>Knows 32,000 tokens (word pieces)</td></tr>
+        <tr><td>MLP Intermediate</td><td>5632</td><td>Each thinking layer expands to 5632 neurons</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>The Structure of One Block</h2>
+  <p>TinyLlama has <strong>22 identical blocks</strong> stacked on top of each other. Each block does two things: <em>attend</em> (figure out what to focus on) and <em>think</em> (process information).</p>
+
+  <!-- SVG Architecture Diagram -->
+  <div class="diagram-container">
+    <div class="diagram-title">One Transformer Block (repeated × 22)</div>
+    <svg viewBox="0 0 700 520" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:700px;display:block;margin:0 auto">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+          <path d="M0,1 L9,5 L0,9 Z" fill="#525d72"/>
+        </marker>
+        <marker id="arrow-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+          <path d="M0,1 L9,5 L0,9 Z" fill="#5b8af7"/>
+        </marker>
+        <marker id="arrow-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+          <path d="M0,1 L9,5 L0,9 Z" fill="#34d399"/>
+        </marker>
+      </defs>
+
+      <!-- Input -->
+      <rect x="265" y="10" width="170" height="44" rx="10" fill="#1a1f2e" stroke="#252a38" stroke-width="1.5"/>
+      <text x="350" y="37" text-anchor="middle" fill="#8892a4" font-size="14" font-family="Inter">Token Vector Input</text>
+      <line x1="350" y1="54" x2="350" y2="90" stroke="#525d72" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+      <!-- RMSNorm 1 -->
+      <rect x="265" y="90" width="170" height="40" rx="8" fill="#1e2535" stroke="#34d399" stroke-width="1.5"/>
+      <text x="350" y="115" text-anchor="middle" fill="#34d399" font-size="13" font-family="Inter">RMSNorm</text>
+      <line x1="350" y1="130" x2="350" y2="160" stroke="#525d72" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+      <!-- Attention box -->
+      <rect x="210" y="160" width="280" height="130" rx="12" fill="#13192a" stroke="#5b8af7" stroke-width="1.5"/>
+      <text x="350" y="183" text-anchor="middle" fill="#5b8af7" font-size="13" font-family="Inter" font-weight="600">ATTENTION</text>
+      <!-- Inner labels -->
+      <text x="240" y="210" fill="#8892a4" font-size="12" font-family="JetBrains Mono">Q  = x · W_q  (32 heads)</text>
+      <text x="240" y="228" fill="#8892a4" font-size="12" font-family="JetBrains Mono">K  = x · W_k  (4 KV heads)</text>
+      <text x="240" y="246" fill="#8892a4" font-size="12" font-family="JetBrains Mono">V  = x · W_v  (4 KV heads)</text>
+      <text x="240" y="264" fill="#5b8af7" font-size="12" font-family="JetBrains Mono">→ out = softmax(QKᵀ/√d) · V</text>
+      <!-- Residual line -->
+      <line x1="200" y1="160" x2="160" y2="160" stroke="#525d72" stroke-width="1.5"/>
+      <line x1="160" y1="160" x2="160" y2="330" stroke="#525d72" stroke-width="1.5"/>
+      <line x1="160" y1="330" x2="205" y2="330" stroke="#525d72" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <text x="140" y="250" fill="#525d72" font-size="11" text-anchor="middle" transform="rotate(-90,140,250)">residual +</text>
+
+      <line x1="350" y1="290" x2="350" y2="320" stroke="#525d72" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+      <!-- RMSNorm 2 -->
+      <rect x="265" y="320" width="170" height="40" rx="8" fill="#1e2535" stroke="#34d399" stroke-width="1.5"/>
+      <text x="350" y="345" text-anchor="middle" fill="#34d399" font-size="13" font-family="Inter">RMSNorm</text>
+      <line x1="350" y1="360" x2="350" y2="390" stroke="#525d72" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+      <!-- MLP box -->
+      <rect x="210" y="390" width="280" height="80" rx="12" fill="#131a20" stroke="#a78bfa" stroke-width="1.5"/>
+      <text x="350" y="413" text-anchor="middle" fill="#a78bfa" font-size="13" font-family="Inter" font-weight="600">FEED-FORWARD (MLP)</text>
+      <text x="240" y="435" fill="#8892a4" font-size="12" font-family="JetBrains Mono">gate = SiLU(x · W_gate)</text>
+      <text x="240" y="453" fill="#a78bfa" font-size="12" font-family="JetBrains Mono">out = (gate × up) · W_down</text>
+
+      <!-- Residual 2 -->
+      <line x1="497" y1="390" x2="545" y2="390" stroke="#525d72" stroke-width="1.5"/>
+      <line x1="545" y1="390" x2="545" y2="490" stroke="#525d72" stroke-width="1.5"/>
+      <line x1="545" y1="490" x2="397" y2="490" stroke="#525d72" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <text x="560" y="445" fill="#525d72" font-size="11" text-anchor="middle" transform="rotate(90,560,445)">residual +</text>
+
+      <line x1="350" y1="470" x2="350" y2="490" stroke="#525d72" stroke-width="1.5"/>
+
+      <!-- Output -->
+      <rect x="265" y="490" width="170" height="22" rx="6" fill="none"/>
+      <text x="350" y="506" text-anchor="middle" fill="#525d72" font-size="13" font-family="Inter">→ Next Block…</text>
+
+      <!-- Bit annotations -->
+      <rect x="15" y="185" width="80" height="28" rx="6" fill="rgba(91,138,247,0.15)" stroke="rgba(91,138,247,0.3)" stroke-width="1"/>
+      <text x="55" y="204" text-anchor="middle" fill="#5b8af7" font-size="12" font-family="JetBrains Mono">4-bit ⬛</text>
+
+      <rect x="612" y="420" width="80" height="28" rx="6" fill="rgba(167,139,250,0.15)" stroke="rgba(167,139,250,0.3)" stroke-width="1"/>
+      <text x="652" y="439" text-anchor="middle" fill="#a78bfa" font-size="12" font-family="JetBrains Mono">3-bit ⬛</text>
+    </svg>
+    <p style="font-size:12px;color:var(--text-muted);text-align:center;margin-top:12px">Attention layers get 4-bit compression (more sensitive). MLP layers get 3-bit (robust, and 78.6% of the block's weight).</p>
+  </div>
+
+  <h2>Where the Weight Lives</h2>
+  <p>Here's the critical insight for the compression strategy:</p>
+
+  <div class="callout callout-tip">
+    <div class="callout-icon">📊</div>
+    <div class="callout-body">
+      <div class="callout-title">78.6% of each block is MLP</div>
+      <p>The three MLP layers (gate_proj, up_proj, down_proj) hold <strong>34.6 million parameters per block</strong>. Attention holds only 9.4 million. That's why compressing MLP layers more aggressively saves the most space.</p>
+    </div>
+  </div>
+</article>
+
+<hr class="chapter-divider">
+
+<!-- ═══════════════════════════════════════════════════ CH 4 -->
+<article class="chapter" id="ch4">
+  <div class="chapter-header">
+    <div class="chapter-num-badge badge-orange">4</div>
+    <div class="chapter-title-block">
+      <div class="chapter-tag">Chapter Four</div>
+      <h1 class="chapter-title">Compression 101</h1>
+    </div>
+  </div>
+
+  <p class="chapter-intro">There are a few ways to make an AI model smaller. This chapter explains the two main techniques used — pruning and quantization — in plain terms.</p>
+
+  <h2>Technique 1 — Pruning: Removing the Clutter</h2>
+
+  <div class="analogy-card">
+    <div class="analogy-side">
+      <div class="analogy-icon">✂️</div>
+      <div class="analogy-title">Like editing a book</div>
+      <div class="analogy-text">Imagine a book full of filler words that don't change the meaning. Pruning removes the "ums" and "ands" of the weight world — the tiny, near-zero numbers that barely contribute to the output.</div>
+    </div>
+    <div class="analogy-side">
+      <div class="analogy-icon">🔬</div>
+      <div class="analogy-title">How it works</div>
+      <div class="analogy-text">Any weight with absolute value below a threshold (e.g., 0.01) gets set to exactly zero. These zero weights can be skipped during computation, saving both storage and processing time.</div>
+    </div>
+  </div>
+
+  <!-- Pruning results table -->
+  <div class="diagram-container">
+    <div class="diagram-title">What Happens as You Prune Harder (from actual experiments)</div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Threshold</th><th>% weights zeroed</th><th>Output quality</th></tr></thead>
+        <tbody>
+          <tr><td>0.005</td><td>21.9%</td><td class="result-good">✅ Nearly perfect</td></tr>
+          <tr><td>0.01</td><td>42.1%</td><td class="result-good">✅ Good — minor verbosity</td></tr>
+          <tr><td>0.015</td><td>59.2%</td><td class="result-warn">⚠️ "Romulus and Julias" — errors creeping in</td></tr>
+          <tr><td>0.02</td><td>72.7%</td><td class="result-bad">❌ Gibberish — loops and nonsense</td></tr>
+          <tr><td>0.03</td><td>89.5%</td><td class="result-bad">❌ Only punctuation marks remain</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="callout callout-warn">
+    <div class="callout-icon">⚠️</div>
+    <div class="callout-body">
+      <div class="callout-title">The Quality Cliff</div>
+      <p>Models don't degrade <em>gradually</em>. They hold on until a threshold — then collapse completely. Between 42% and 59% sparsity, the model crosses a point of no return. This is a <strong>phase transition</strong>, not a gentle slope.</p>
+    </div>
+  </div>
+
+  <h2>Technique 2 — Quantization: Rounding Smartly</h2>
+
+  <div class="analogy-card">
+    <div class="analogy-side">
+      <div class="analogy-icon">📏</div>
+      <div class="analogy-title">Like rounding decimals</div>
+      <div class="analogy-text">Instead of storing 3.14159265, you store 3.14. You lose a tiny bit of precision, but the value is basically the same — and you use half the storage.</div>
+    </div>
+    <div class="analogy-side">
+      <div class="analogy-icon">🎨</div>
+      <div class="analogy-title">The precision dial</div>
+      <div class="analogy-text">8-bit = 256 shades of grey. 4-bit = only 16 shades. 3-bit = just 8 shades. The trick is reducing precision just enough that the model still "sees" clearly — without the image becoming unrecognizable.</div>
+    </div>
+  </div>
+
+  <!-- Quantization formula visual -->
+  <div class="diagram-container">
+    <div class="diagram-title">How Quantization Works</div>
+    <svg viewBox="0 0 680 200" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:680px;display:block;margin:0 auto">
+      <!-- Step 1 -->
+      <rect x="10" y="30" width="140" height="60" rx="10" fill="#1a2540" stroke="#5b8af7" stroke-width="1.5"/>
+      <text x="80" y="55" text-anchor="middle" fill="#8892a4" font-size="11" font-family="Inter">Original weight</text>
+      <text x="80" y="78" text-anchor="middle" fill="#5b8af7" font-size="16" font-family="JetBrains Mono" font-weight="500">3.14159</text>
+
+      <line x1="150" y1="60" x2="190" y2="60" stroke="#525d72" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <text x="170" y="52" text-anchor="middle" fill="#525d72" font-size="10" font-family="Inter">÷ scale</text>
+
+      <!-- Step 2 -->
+      <rect x="190" y="30" width="130" height="60" rx="10" fill="#1a2530" stroke="#34d399" stroke-width="1.5"/>
+      <text x="255" y="55" text-anchor="middle" fill="#8892a4" font-size="11" font-family="Inter">Quantized int</text>
+      <text x="255" y="78" text-anchor="middle" fill="#34d399" font-size="16" font-family="JetBrains Mono" font-weight="500">q = 11</text>
+
+      <line x1="320" y1="60" x2="360" y2="60" stroke="#525d72" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <text x="340" y="52" text-anchor="middle" fill="#525d72" font-size="10" font-family="Inter">× scale</text>
+
+      <!-- Step 3 -->
+      <rect x="360" y="30" width="140" height="60" rx="10" fill="#1e1a30" stroke="#a78bfa" stroke-width="1.5"/>
+      <text x="430" y="55" text-anchor="middle" fill="#8892a4" font-size="11" font-family="Inter">Reconstructed</text>
+      <text x="430" y="78" text-anchor="middle" fill="#a78bfa" font-size="16" font-family="JetBrains Mono" font-weight="500">3.14</text>
+
+      <!-- Error arrow -->
+      <line x1="510" y1="60" x2="545" y2="60" stroke="#525d72" stroke-width="1.5"/>
+      <rect x="545" y="30" width="125" height="60" rx="10" fill="#1e1a16" stroke="#fb923c" stroke-width="1.5"/>
+      <text x="607" y="55" text-anchor="middle" fill="#8892a4" font-size="11" font-family="Inter">Tiny error</text>
+      <text x="607" y="78" text-anchor="middle" fill="#fb923c" font-size="16" font-family="JetBrains Mono" font-weight="500">Δ = 0.002</text>
+
+      <!-- Labels below -->
+      <text x="80" y="120" text-anchor="middle" fill="#525d72" font-size="11" font-family="Inter">16 bits stored</text>
+      <text x="255" y="120" text-anchor="middle" fill="#525d72" font-size="11" font-family="Inter">3 or 4 bits stored</text>
+      <text x="430" y="120" text-anchor="middle" fill="#525d72" font-size="11" font-family="Inter">Back to float</text>
+      <text x="607" y="120" text-anchor="middle" fill="#525d72" font-size="11" font-family="Inter">Acceptable loss</text>
+
+      <text x="340" y="170" text-anchor="middle" fill="#8892a4" font-size="13" font-family="Inter">3–4 bits used instead of 16 = 4–5× less storage</text>
+    </svg>
+  </div>
+
+  <div class="callout callout-warn">
+    <div class="callout-icon">🚨</div>
+    <div class="callout-body">
+      <div class="callout-title">Naive INT4 is catastrophic</div>
+      <p>Early experiments showed that simple 4-bit quantization completely destroyed the model's output — it began repeating "therefore therefore therefore…" endlessly. The solution required the smart algorithm described in Chapter 7.</p>
+    </div>
+  </div>
+</article>
+
+<hr class="chapter-divider">
+
+<!-- ═══════════════════════════════════════════════════ CH 5 -->
+<article class="chapter" id="ch5">
+  <div class="chapter-header">
+    <div class="chapter-num-badge badge-pink">5</div>
+    <div class="chapter-title-block">
+      <div class="chapter-tag">Chapter Five</div>
+      <h1 class="chapter-title">The Two-Stage Plan</h1>
+    </div>
+  </div>
+
+  <p class="chapter-intro">This project uses a two-stage pipeline. Each stage solves a different part of the compression puzzle.</p>
+
+  <h2>Stage 1 — AW-MPQ: The Smart Squeeze</h2>
+  <p>The first stage is a custom Python algorithm called <strong>Activation-Aware Mixed-Precision Quantization (AW-MPQ)</strong>. It:</p>
+  <ul style="color:#c0c9d9;line-height:2;padding-left:24px">
+    <li>Watches the model process real text to find which internal channels are "important"</li>
+    <li>Assigns <strong>4-bit precision</strong> to sensitive attention layers</li>
+    <li>Assigns <strong>3-bit precision</strong> to the larger, more robust MLP layers</li>
+    <li>Keeps embeddings and the output head in full 16-bit precision</li>
+  </ul>
+
+  <h2>Stage 2 — GGUF Export: The Deployment Pack</h2>
+  <p>The second stage converts the compressed model into <strong>GGUF format</strong> — the industry-standard format for running AI on phones and laptops — using the open-source llama.cpp toolkit. An additional "importance matrix" step further protects the most critical weights during this final conversion.</p>
+
+  <!-- Full pipeline diagram -->
+  <div class="diagram-container">
+    <div class="diagram-title">The Complete Pipeline</div>
+    <div class="pipeline">
+      <div class="pipeline-step">
+        <div class="pipeline-dot" style="background:rgba(91,138,247,0.2);color:var(--accent1);border:1px solid rgba(91,138,247,0.4)">1</div>
+        <div class="pipeline-body">
+          <div class="pipeline-step-title">Load TinyLlama</div>
+          <div class="pipeline-step-desc">Download the pretrained model from HuggingFace. 2.2 GB of weights in full float16 precision.</div>
+        </div>
+      </div>
+      <div class="pipeline-step">
+        <div class="pipeline-dot" style="background:rgba(167,139,250,0.2);color:var(--accent2);border:1px solid rgba(167,139,250,0.4)">2</div>
+        <div class="pipeline-body">
+          <div class="pipeline-step-title">Feed Calibration Text</div>
+          <div class="pipeline-step-desc">Run 8 diverse sample sentences through the model to observe which internal channels light up brightest.</div>
+        </div>
+      </div>
+      <div class="pipeline-step">
+        <div class="pipeline-dot" style="background:rgba(52,211,153,0.2);color:var(--accent3);border:1px solid rgba(52,211,153,0.4)">3</div>
+        <div class="pipeline-body">
+          <div class="pipeline-step-title">Find Optimal Scales (AWQ)</div>
+          <div class="pipeline-step-desc">For each layer, search for the best "stretching factor" that protects important channels during compression.</div>
+        </div>
+      </div>
+      <div class="pipeline-step">
+        <div class="pipeline-dot" style="background:rgba(251,146,60,0.2);color:var(--accent4);border:1px solid rgba(251,146,60,0.4)">4</div>
+        <div class="pipeline-body">
+          <div class="pipeline-step-title">Apply Mixed-Precision Quantization</div>
+          <div class="pipeline-step-desc">Compress all 22 layers: 4-bit for attention, 3-bit for MLP, 16-bit for embeddings and output head.</div>
+        </div>
+      </div>
+      <div class="pipeline-step">
+        <div class="pipeline-dot" style="background:rgba(244,114,182,0.2);color:var(--accent5);border:1px solid rgba(244,114,182,0.4)">5</div>
+        <div class="pipeline-body">
+          <div class="pipeline-step-title">Convert to GGUF</div>
+          <div class="pipeline-step-desc">Export to the deployment format using llama.cpp's converter with importance-matrix optimization.</div>
+        </div>
+      </div>
+      <div class="pipeline-step">
+        <div class="pipeline-dot" style="background:rgba(91,138,247,0.2);color:var(--accent1);border:1px solid rgba(91,138,247,0.4)">6</div>
+        <div class="pipeline-body">
+          <div class="pipeline-step-title" style="color:var(--accent3)">🎉 Deploy to Phone</div>
+          <div class="pipeline-step-desc">Transfer the 637 MB GGUF file to the Vivo Y100A and run it with PocketPal. Done.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</article>
+
+<hr class="chapter-divider">
+
+<!-- ═══════════════════════════════════════════════════ CH 6 -->
+<article class="chapter" id="ch6">
+  <div class="chapter-header">
+    <div class="chapter-num-badge badge-blue">6</div>
+    <div class="chapter-title-block">
+      <div class="chapter-tag">Chapter Six</div>
+      <h1 class="chapter-title">The Research Journey</h1>
+    </div>
+  </div>
+
+  <p class="chapter-intro">Great algorithms don't appear from thin air. This project evolved through five phases of experimentation — each failure teaching the next step.</p>
+
+  <div class="step-cards">
+    <div class="step-card">
+      <div class="step-card-icon">🔭</div>
+      <div>
+        <div class="step-card-title">Phase 1 — Exploration</div>
+        <div class="step-card-desc">Load TinyLlama and stare at the numbers. How big is each layer? What do the weight values look like? Result: discovered that 46% of MLP weights were already near-zero. Interesting.</div>
+      </div>
+    </div>
+    <div class="step-card">
+      <div class="step-card-icon">✂️</div>
+      <div>
+        <div class="step-card-title">Phase 2 — Naive Pruning</div>
+        <div class="step-card-desc">Zero all MLP weights below 0.01. Result: 42% sparsity, and the model still generated correct answers. A promising sign — but zeroing weights alone doesn't save disk space.</div>
+      </div>
+    </div>
+    <div class="step-card">
+      <div class="step-card-icon">📉</div>
+      <div>
+        <div class="step-card-title">Phase 3 — Threshold Sweep</div>
+        <div class="step-card-desc">Systematically test thresholds from 0.005 to 0.03. Discovered the quality cliff: model holds quality below 42% sparsity, then collapses above 59%. Sharp and sudden.</div>
+      </div>
+    </div>
+    <div class="step-card">
+      <div class="step-card-icon">🧅</div>
+      <div>
+        <div class="step-card-title">Phase 4 — Layer Sensitivity</div>
+        <div class="step-card-desc">Prune only the first N layers to see which ones matter most. Result: early layers (0–4) are robust. Later layers (15–21) are critical. Don't touch the end of the stack.</div>
+      </div>
+    </div>
+    <div class="step-card">
+      <div class="step-card-icon">🔢</div>
+      <div>
+        <div class="step-card-title">Phase 5 — Quantization</div>
+        <div class="step-card-desc">INT8 quantization: perfect quality (MSE = 3.59e-09). Naive INT4: catastrophic failure ("therefore therefore…"). Hybrid prune + INT8: perfect. Conclusion: we need smarter INT4.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="big-quote">"INT8 is lossless. Naive INT4 breaks everything. We need a better approach to get to 3–4 bits."</div>
+
+  <p>This conclusion from the notebooks became the direct motivation for developing the AW-MPQ algorithm described in the next chapter.</p>
+</article>
+
+<hr class="chapter-divider">
+
+<!-- ═══════════════════════════════════════════════════ CH 7 -->
+<article class="chapter" id="ch7">
+  <div class="chapter-header">
+    <div class="chapter-num-badge badge-purple">7</div>
+    <div class="chapter-title-block">
+      <div class="chapter-tag">Chapter Seven</div>
+      <h1 class="chapter-title">The Smart Algorithm</h1>
+    </div>
+  </div>
+
+  <p class="chapter-intro">This is the heart of the project. AW-MPQ solves the problem naive INT4 couldn't: how do you squash a weight to just 3 or 4 bits without the model falling apart?</p>
+
+  <h2>The Breakthrough Idea</h2>
+
+  <div class="callout callout-key">
+    <div class="callout-icon">🔑</div>
+    <div class="callout-body">
+      <div class="callout-title">The Activation-Aware Insight</div>
+      <p>When you quantize a weight, the error that matters isn't the raw number error — it's the <strong>output error after the activation amplifies it</strong>. A small weight error on a high-activation channel causes more damage than a large error on a near-zero channel. So we protect high-activation channels more carefully.</p>
+    </div>
+  </div>
+
+  <!-- How AWQ scaling works -->
+  <div class="diagram-container">
+    <div class="diagram-title">The Activation-Aware Scaling Trick</div>
+    <svg viewBox="0 0 700 280" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:700px;display:block;margin:0 auto">
+      <!-- Before scaling box -->
+      <rect x="10" y="20" width="200" height="240" rx="12" fill="#0d1520" stroke="#252a38" stroke-width="1.5"/>
+      <text x="110" y="45" text-anchor="middle" fill="#8892a4" font-size="12" font-family="Inter">BEFORE SCALING</text>
+      <!-- Channels visual -->
+      <rect x="30" y="60" width="60" height="30" rx="4" fill="rgba(251,146,60,0.5)"/>
+      <text x="60" y="80" text-anchor="middle" fill="#fff" font-size="10" font-family="Inter">high act.</text>
+      <rect x="110" y="60" width="30" height="30" rx="4" fill="rgba(91,138,247,0.3)"/>
+      <text x="125" y="80" text-anchor="middle" fill="#fff" font-size="10" font-family="Inter">low</text>
+      <rect x="30" y="110" width="80" height="30" rx="4" fill="rgba(244,114,182,0.5)"/>
+      <text x="70" y="130" text-anchor="middle" fill="#fff" font-size="10" font-family="Inter">med act.</text>
+      <rect x="30" y="160" width="40" height="30" rx="4" fill="rgba(52,211,153,0.2)"/>
+      <text x="50" y="180" text-anchor="middle" fill="#fff" font-size="10" font-family="Inter">low</text>
+      <rect x="90" y="160" width="90" height="30" rx="4" fill="rgba(251,146,60,0.6)"/>
+      <text x="135" y="180" text-anchor="middle" fill="#fff" font-size="10" font-family="Inter">very high act.</text>
+      <text x="110" y="235" text-anchor="middle" fill="#525d72" font-size="11" font-family="Inter">Each channel is its own width</text>
+      <text x="110" y="250" text-anchor="middle" fill="#525d72" font-size="11" font-family="Inter">(activation magnitude)</text>
+
+      <!-- Arrow -->
+      <line x1="215" y1="140" x2="260" y2="140" stroke="#525d72" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <text x="237" y="132" text-anchor="middle" fill="#a78bfa" font-size="11" font-family="Inter" font-weight="600">Scale</text>
+      <text x="237" y="148" text-anchor="middle" fill="#a78bfa" font-size="10" font-family="JetBrains Mono">s = act^α</text>
+
+      <!-- After scaling -->
+      <rect x="265" y="20" width="200" height="240" rx="12" fill="#0d1520" stroke="#a78bfa" stroke-width="1.5"/>
+      <text x="365" y="45" text-anchor="middle" fill="#a78bfa" font-size="12" font-family="Inter">AFTER SCALING (stretched)</text>
+      <!-- All channels same width -->
+      <rect x="285" y="60" width="160" height="30" rx="4" fill="rgba(251,146,60,0.7)"/>
+      <text x="365" y="80" text-anchor="middle" fill="#fff" font-size="10" font-family="Inter">high act → stretched to use full range</text>
+      <rect x="285" y="110" width="160" height="30" rx="4" fill="rgba(244,114,182,0.5)"/>
+      <text x="365" y="130" text-anchor="middle" fill="#fff" font-size="10" font-family="Inter">medium act → moderately stretched</text>
+      <rect x="285" y="160" width="160" height="30" rx="4" fill="rgba(52,211,153,0.3)"/>
+      <text x="365" y="180" text-anchor="middle" fill="#fff" font-size="10" font-family="Inter">low act → compressed (less critical)</text>
+      <text x="365" y="235" text-anchor="middle" fill="#a78bfa" font-size="11" font-family="Inter">Quantize this — important channels</text>
+      <text x="365" y="250" text-anchor="middle" fill="#a78bfa" font-size="11" font-family="Inter">get more of the bit budget</text>
+
+      <!-- Arrow 2 -->
+      <line x1="470" y1="140" x2="515" y2="140" stroke="#525d72" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <text x="492" y="132" text-anchor="middle" fill="#34d399" font-size="11" font-family="Inter" font-weight="600">Un-scale</text>
+      <text x="492" y="148" text-anchor="middle" fill="#34d399" font-size="10" font-family="JetBrains Mono">÷ s</text>
+
+      <!-- Final -->
+      <rect x="520" y="20" width="170" height="240" rx="12" fill="#0d1520" stroke="#34d399" stroke-width="1.5"/>
+      <text x="605" y="45" text-anchor="middle" fill="#34d399" font-size="12" font-family="Inter">FINAL RESULT</text>
+      <text x="605" y="120" text-anchor="middle" fill="#8892a4" font-size="13" font-family="Inter">High-activation</text>
+      <text x="605" y="138" text-anchor="middle" fill="#8892a4" font-size="13" font-family="Inter">channels are</text>
+      <text x="605" y="156" text-anchor="middle" fill="#34d399" font-size="15" font-family="Syne" font-weight="700">accurately</text>
+      <text x="605" y="174" text-anchor="middle" fill="#8892a4" font-size="13" font-family="Inter">preserved.</text>
+      <text x="605" y="215" text-anchor="middle" fill="#525d72" font-size="11" font-family="Inter">Low-activation channels</text>
+      <text x="605" y="230" text-anchor="middle" fill="#525d72" font-size="11" font-family="Inter">have acceptable loss.</text>
+    </svg>
+  </div>
+
+  <h2>The Alpha Search</h2>
+  <p>The algorithm needs to find the right amount of stretching. Too little and important channels still get damaged. Too much and you introduce distortion. The solution: try 11 values of a parameter called <strong>alpha</strong> (0.0 to 1.0 in steps of 0.1) and pick the one that produces the smallest output error.</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Alpha</th><th>Effect</th><th>Best when…</th></tr></thead>
+      <tbody>
+        <tr><td style="font-family:monospace">α = 0.0</td><td>No scaling — treat all channels equally</td><td>Activations are already uniform</td></tr>
+        <tr><td style="font-family:monospace">α = 0.5</td><td>Moderate stretching — square root of activations</td><td>Most typical case</td></tr>
+        <tr><td style="font-family:monospace">α = 1.0</td><td>Maximum stretching — fully proportional to activations</td><td>A few channels dominate strongly</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Mixed Precision: Right Bits, Right Layers</h2>
+  <p>Not all layers need the same treatment. After the research in Chapter 6, the project uses a carefully chosen allocation:</p>
+
+  <div class="diagram-container">
+    <div class="diagram-title">Mixed-Precision Bit Allocation</div>
+    <svg viewBox="0 0 680 200" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:680px;display:block;margin:0 auto">
+      <!-- Embedding -->
+      <rect x="10" y="30" width="120" height="140" rx="10" fill="#1e1e30" stroke="#a78bfa" stroke-width="1.5"/>
+      <text x="70" y="70" text-anchor="middle" fill="#a78bfa" font-size="24" font-family="Syne" font-weight="800">16</text>
+      <text x="70" y="90" text-anchor="middle" fill="#a78bfa" font-size="12" font-family="Inter">bit</text>
+      <text x="70" y="130" text-anchor="middle" fill="#8892a4" font-size="11" font-family="Inter">Embedding</text>
+      <text x="70" y="148" text-anchor="middle" fill="#525d72" font-size="10" font-family="Inter">critical — full precision</text>
+
+      <!-- Attention -->
+      <rect x="150" y="30" width="160" height="140" rx="10" fill="#1a2040" stroke="#5b8af7" stroke-width="1.5"/>
+      <text x="230" y="70" text-anchor="middle" fill="#5b8af7" font-size="24" font-family="Syne" font-weight="800">4</text>
+      <text x="230" y="90" text-anchor="middle" fill="#5b8af7" font-size="12" font-family="Inter">bit</text>
+      <text x="230" y="130" text-anchor="middle" fill="#8892a4" font-size="11" font-family="Inter">Attention (Q,K,V,O)</text>
+      <text x="230" y="148" text-anchor="middle" fill="#525d72" font-size="10" font-family="Inter">sensitive — protect it</text>
+
+      <!-- MLP -->
+      <rect x="330" y="30" width="200" height="140" rx="10" fill="#1e1e2a" stroke="#34d399" stroke-width="1.5"/>
+      <text x="430" y="70" text-anchor="middle" fill="#34d399" font-size="24" font-family="Syne" font-weight="800">3</text>
+      <text x="430" y="90" text-anchor="middle" fill="#34d399" font-size="12" font-family="Inter">bit</text>
+      <text x="430" y="130" text-anchor="middle" fill="#8892a4" font-size="11" font-family="Inter">MLP (gate, up, down)</text>
+      <text x="430" y="148" text-anchor="middle" fill="#525d72" font-size="10" font-family="Inter">robust — compress hard</text>
+
+      <!-- LM Head -->
+      <rect x="550" y="30" width="120" height="140" rx="10" fill="#1e1e30" stroke="#a78bfa" stroke-width="1.5"/>
+      <text x="610" y="70" text-anchor="middle" fill="#a78bfa" font-size="24" font-family="Syne" font-weight="800">16</text>
+      <text x="610" y="90" text-anchor="middle" fill="#a78bfa" font-size="12" font-family="Inter">bit</text>
+      <text x="610" y="130" text-anchor="middle" fill="#8892a4" font-size="11" font-family="Inter">LM Head</text>
+      <text x="610" y="148" text-anchor="middle" fill="#525d72" font-size="10" font-family="Inter">critical — full precision</text>
+
+      <!-- Why badge -->
+      <text x="430" y="185" text-anchor="middle" fill="#525d72" font-size="11" font-family="Inter">MLP = 78.6% of block weight → compressing it yields the biggest savings</text>
+    </svg>
+  </div>
+
+  <h2>Group Quantization: Local Precision</h2>
+  <p>Instead of using one scale factor for an entire weight matrix (which is crude), the algorithm splits each row of weights into <strong>groups of 128 numbers</strong> and computes a separate scale for each group. This lets the compression adapt to local patterns — a spike in values in one part of the row doesn't ruin the precision everywhere else.</p>
+
+  <div class="callout callout-tip">
+    <div class="callout-icon">✨</div>
+    <div class="callout-body">
+      <div class="callout-title">Why "asymmetric"?</div>
+      <p>Standard quantization assumes weights are centered at zero. Real weights aren't — they can be shifted. Asymmetric quantization also stores where zero falls within the integer range (the "zero-point"), allowing accurate representation even when the distribution is lopsided.</p>
+    </div>
+  </div>
+</article>
+
+<hr class="chapter-divider">
+
+<!-- ═══════════════════════════════════════════════════ CH 8 -->
+<article class="chapter" id="ch8">
+  <div class="chapter-header">
+    <div class="chapter-num-badge badge-green">8</div>
+    <div class="chapter-title-block">
+      <div class="chapter-tag">Chapter Eight</div>
+      <h1 class="chapter-title">Results & Benchmarks</h1>
+    </div>
+  </div>
+
+  <p class="chapter-intro">Numbers don't lie. Here's what the experiments actually showed — across pruning, quantization, and the final compressed model.</p>
+
+  <h2>Does the Compressed Model Still Work?</h2>
+  <p>The project tests quality using 5 factual questions, run identically across every version of the model:</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Question</th><th>Uncompressed</th><th>INT8</th><th>Naive INT4</th><th>AW-MPQ (this project)</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Capital of France?</td>
+          <td class="result-good">Paris ✅</td>
+          <td class="result-good">Paris ✅</td>
+          <td class="result-bad">❌ loops</td>
+          <td class="result-good">Paris ✅</td>
+        </tr>
+        <tr>
+          <td>Who wrote Romeo &amp; Juliet?</td>
+          <td class="result-good">Shakespeare ✅</td>
+          <td class="result-good">Shakespeare ✅</td>
+          <td class="result-bad">❌ "therefore…"</td>
+          <td class="result-good">Shakespeare ✅</td>
+        </tr>
+        <tr>
+          <td>15 × 13?</td>
+          <td class="result-good">195 ✅</td>
+          <td class="result-good">195 ✅</td>
+          <td class="result-bad">❌ nonsense</td>
+          <td class="result-good">195 ✅</td>
+        </tr>
+        <tr>
+          <td>Explain gravity</td>
+          <td class="result-good">Correct ✅</td>
+          <td class="result-good">Correct ✅</td>
+          <td class="result-bad">❌ blank</td>
+          <td class="result-good">Correct ✅</td>
+        </tr>
+        <tr>
+          <td>Largest planet?</td>
+          <td class="result-good">Jupiter ✅</td>
+          <td class="result-good">Jupiter ✅</td>
+          <td class="result-bad">❌ gibberish</td>
+          <td class="result-good">Jupiter ✅</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Key Findings Summary</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Finding</th><th>What it means</th></tr></thead>
+      <tbody>
+        <tr><td>46% of MLP weights are below 0.01 in magnitude</td><td>Almost half the "brain" is nearly dormant — already compressible</td></tr>
+        <tr><td>Quality cliff at 42% → 59% sparsity</td><td>Models don't degrade gracefully; they have a breaking point</td></tr>
+        <tr><td>Early layers (0–4) are robust; later layers (15–21) are sensitive</td><td>You can be more aggressive at the start, careful at the end</td></tr>
+        <tr><td>INT8 is essentially lossless; naive INT4 is catastrophic</td><td>Precision matters enormously — naive approaches fail</td></tr>
+        <tr><td>AW-MPQ achieves 3–4 bit compression with preserved quality</td><td>Smart activation-awareness solves what naive INT4 couldn't</td></tr>
+        <tr><td>Final GGUF: 637 MB vs 2.2 GB original</td><td><strong>3.4× compression</strong>, runs at 12+ tokens/sec on a phone</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout callout-tip">
+    <div class="callout-icon">🏆</div>
+    <div class="callout-body">
+      <div class="callout-title">The Bottom Line</div>
+      <p>The final model is <strong>3.4× smaller</strong> than the original, uses <strong>4× less RAM</strong>, runs <strong>5× faster</strong> on a phone, and gives the same correct answers on every factual test. The smart algorithm made the difference.</p>
+    </div>
+  </div>
+</article>
+
+<hr class="chapter-divider">
+
+<!-- ═══════════════════════════════════════════════════ CH 9 -->
+<article class="chapter" id="ch9">
+  <div class="chapter-header">
+    <div class="chapter-num-badge badge-orange">9</div>
+    <div class="chapter-title-block">
+      <div class="chapter-tag">Chapter Nine</div>
+      <h1 class="chapter-title">Deploy to Your Phone</h1>
+    </div>
+  </div>
+
+  <p class="chapter-intro">The final step: getting the compressed model running on an actual smartphone. Here's how it works from file to running AI.</p>
+
+  <div class="step-cards">
+    <div class="step-card">
+      <div class="step-card-icon">🐍</div>
+      <div>
+        <div class="step-card-title">Step 1 — Run compress_tinyllama.py</div>
+        <div class="step-card-desc">The Python script downloads TinyLlama, runs calibration, applies AW-MPQ compression, and saves the result to the compressed_model/ folder.</div>
+      </div>
+    </div>
+    <div class="step-card">
+      <div class="step-card-icon">🔄</div>
+      <div>
+        <div class="step-card-title">Step 2 — Run run_pipeline.py</div>
+        <div class="step-card-desc">This script automatically clones llama.cpp, converts the HuggingFace model to GGUF format, generates a calibration corpus, computes the importance matrix, and applies final Q4_K_M quantization.</div>
+      </div>
+    </div>
+    <div class="step-card">
+      <div class="step-card-icon">📱</div>
+      <div>
+        <div class="step-card-title">Step 3 — Transfer to Phone</div>
+        <div class="step-card-desc">Copy the 637 MB tinyllama_custom.gguf file to the phone via USB (ADB push command) or file transfer. The file goes into the PocketPal app's models folder.</div>
+      </div>
+    </div>
+    <div class="step-card">
+      <div class="step-card-icon">🚀</div>
+      <div>
+        <div class="step-card-title">Step 4 — Import in PocketPal</div>
+        <div class="step-card-desc">Open PocketPal, add the model file, and start chatting. The Snapdragon 695 handles inference at 12+ tokens per second — fast enough for a smooth conversation experience.</div>
+      </div>
+    </div>
+  </div>
+
+  <h2>What is GGUF?</h2>
+  <p><strong>GGUF (GPT-Generated Unified Format)</strong> is the file format designed for running AI models efficiently on consumer hardware — phones, laptops, even Raspberry Pis. It stores the model weights in a compact binary format alongside all the metadata needed to run inference, with no Python or GPU required.</p>
+
+  <h2>What is the Importance Matrix?</h2>
+  <p>As a final quality boost, the project uses llama.cpp's <code>llama-imatrix</code> tool. It runs the calibration text through the model one more time and measures which weights matter most for each output. This "importance matrix" guides the final GGUF quantization to sacrifice precision only where it hurts least.</p>
+
+  <div class="callout callout-key">
+    <div class="callout-icon">🎯</div>
+    <div class="callout-body">
+      <div class="callout-title">Two Layers of Protection</div>
+      <p>Stage 1 (AW-MPQ) uses activation statistics to protect important weights during the Python quantization. Stage 2 (imatrix) uses importance scores to protect them again during the GGUF conversion. The combination is what achieves both small size and preserved quality.</p>
+    </div>
+  </div>
+</article>
+
+<hr class="chapter-divider">
+
+<!-- ═══════════════════════════════════════════════════ GLOSSARY -->
+<article class="chapter" id="glossary">
+  <div class="chapter-header">
+    <div class="chapter-num-badge badge-pink" style="font-size:14px">A–Z</div>
+    <div class="chapter-title-block">
+      <div class="chapter-tag">Reference</div>
+      <h1 class="chapter-title">Glossary</h1>
+    </div>
+  </div>
+
+  <p class="chapter-intro">Every technical term used in this book, explained in plain language.</p>
+
+  <div class="glossary-grid">
+    <div class="gloss-item"><div class="gloss-term">AW-MPQ</div><div class="gloss-def">Activation-Aware Mixed-Precision Quantization — this project's algorithm. Uses real-data signals to decide which weights to protect during compression.</div></div>
+    <div class="gloss-item"><div class="gloss-term">AWQ</div><div class="gloss-def">Activation-aware Weight Quantization — the 2023 research paper that inspired the scaling approach used here.</div></div>
+    <div class="gloss-item"><div class="gloss-term">Activation</div><div class="gloss-def">The intermediate number produced at each layer when real data flows through the model. Like an electrical signal strength — some channels light up bright, others barely register.</div></div>
+    <div class="gloss-item"><div class="gloss-term">BF16</div><div class="gloss-def">Brain Float 16 — a 16-bit number format used for AI training. Stores the model in ~2 GB for TinyLlama.</div></div>
+    <div class="gloss-item"><div class="gloss-term">Calibration Data</div><div class="gloss-def">A small set of representative text examples run through the model to observe how its internal channels behave on real inputs.</div></div>
+    <div class="gloss-item"><div class="gloss-term">GGUF</div><div class="gloss-def">The binary file format for running AI models on consumer hardware. The 637 MB final output is a GGUF file.</div></div>
+    <div class="gloss-item"><div class="gloss-term">GQA</div><div class="gloss-def">Grouped-Query Attention — TinyLlama's memory-saving trick where 32 "query" heads share just 4 sets of key-value memory.</div></div>
+    <div class="gloss-item"><div class="gloss-term">Group Quantization</div><div class="gloss-def">Dividing a weight row into fixed-size chunks (128 here) and computing a separate scale for each chunk, so local variation is captured.</div></div>
+    <div class="gloss-item"><div class="gloss-term">Imatrix</div><div class="gloss-def">Importance Matrix — a llama.cpp tool that scores which weights contribute most to correct outputs, used to guide the final GGUF quantization.</div></div>
+    <div class="gloss-item"><div class="gloss-term">INT4 / INT3</div><div class="gloss-def">Integer formats using 4 or 3 bits. Can represent only 16 or 8 distinct values — far fewer than full precision, but enough when done smartly.</div></div>
+    <div class="gloss-item"><div class="gloss-term">MSE</div><div class="gloss-def">Mean Squared Error — the average of squared differences between original and compressed weights. Lower is better. INT8 MSE ≈ 3.59e-09 (near zero).</div></div>
+    <div class="gloss-item"><div class="gloss-term">Mixed Precision</div><div class="gloss-def">Using different bit-widths for different layers based on their sensitivity. Better than uniform precision at the same average size.</div></div>
+    <div class="gloss-item"><div class="gloss-term">Parameter / Weight</div><div class="gloss-def">The individual numbers stored in a neural network. TinyLlama has 1.1 billion of them. Adjusting these is how the model "learns."</div></div>
+    <div class="gloss-item"><div class="gloss-term">Pruning</div><div class="gloss-def">Setting small-magnitude weights to exactly zero. Like erasing faint pencil marks that weren't contributing to the picture anyway.</div></div>
+    <div class="gloss-item"><div class="gloss-term">Q4_K_M</div><div class="gloss-def">A specific GGUF quantization type using 4-bit mixed precision with a medium quality/size trade-off. The format used for the final model.</div></div>
+    <div class="gloss-item"><div class="gloss-term">Quantization</div><div class="gloss-def">Reducing the numerical precision of weights — from 16-bit floats to 3 or 4-bit integers — to shrink the model.</div></div>
+    <div class="gloss-item"><div class="gloss-term">RMSNorm</div><div class="gloss-def">Root Mean Square Normalization — a lightweight layer that keeps numbers from growing too large, used before each attention and MLP block.</div></div>
+    <div class="gloss-item"><div class="gloss-term">RoPE</div><div class="gloss-def">Rotary Position Embeddings — how TinyLlama knows what order the words appear in, without using additional memory for position tables.</div></div>
+    <div class="gloss-item"><div class="gloss-term">Sparsity</div><div class="gloss-def">The percentage of weights that are exactly zero. 42% sparsity = nearly half the weights are zeroed out.</div></div>
+    <div class="gloss-item"><div class="gloss-term">Transformer</div><div class="gloss-def">The neural network architecture behind all modern language AI. Uses "attention" to process all words simultaneously rather than one by one.</div></div>
+    <div class="gloss-item"><div class="gloss-term">Zero-point</div><div class="gloss-def">In asymmetric quantization, this integer value represents "0.0" in the original float space. Needed when weight distributions aren't centered at zero.</div></div>
+  </div>
+</article>
+
+<!-- FOOTER -->
+<div style="margin-top:100px;padding:40px 0;border-top:1px solid var(--border);text-align:center">
+  <p style="font-family:'Syne',sans-serif;font-size:28px;font-weight:800;background:var(--gradient-main);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:12px">Shrinking Giants</p>
+  <p style="color:var(--text-muted);font-size:14px;font-family:'JetBrains Mono',monospace">A complete guide to Activation-Aware Mixed-Precision Quantization on TinyLlama-1.1B</p>
+  <p style="color:var(--text-muted);font-size:12px;margin-top:16px;font-family:'Inter',sans-serif">All findings derived from the d:/tinyllama project codebase · Every result is verifiable</p>
+</div>
+
+</div><!-- /book-content -->
+
+<script>
+  // Active nav highlight on scroll
+  const sections = document.querySelectorAll('.chapter');
+  const links = document.querySelectorAll('.nav-chapter-link');
+
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        links.forEach(l => l.classList.remove('active'));
+        const link = document.querySelector(`.nav-chapter-link[href="#${entry.target.id}"]`);
+        if (link) link.classList.add('active');
+      }
+    });
+  }, { threshold: 0.3 });
+
+  sections.forEach(s => observer.observe(s));
+
+  // Smooth scroll
+  document.querySelectorAll('a[href^="#"]').forEach(a => {
+    a.addEventListener('click', e => {
+      e.preventDefault();
+      const target = document.querySelector(a.getAttribute('href'));
+      if (target) target.scrollIntoView({ behavior: 'smooth' });
+    });
+  });
+</script>
+</body>
+</html>
